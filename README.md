@@ -4,7 +4,7 @@ Sponsor the pets who wait longest. My entry for the PetFinder.my "AI Fur Good" h
 
 Some shelter pets are adopted within a week, others are still waiting after three months, and the ones who wait are the ones who cost a rescuer the most. LongStay reads a pet's listing, estimates the chance it will still be waiting after 100 days, turns that into a care budget, and shows sponsors the pets with the highest predicted wait first.
 
-**Live demo:** DEMO_URL
+**Live demo:** https://longstay-pet-sponsor.vercel.app
 
 ## How it works
 
