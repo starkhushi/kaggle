@@ -1,0 +1,8 @@
+data/
+kernel_out/
+kernel_out_v1/
+pages.json
+eda.py
+kernel/kernel-metadata.json
+.vercel
+__pycache__/

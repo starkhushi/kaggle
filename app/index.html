@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LongStay — sponsor the pets who wait longest</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%90%BE%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand"><span class="logo">🐾</span><div><strong>LongStay</strong><small>Sponsor the pets who wait longest</small></div></div>
+  <nav id="tabs">
+    <button data-tab="board" class="on">Sponsor a pet</button>
+    <button data-tab="list">List a pet</button>
+    <button data-tab="numbers">How it works</button>
+  </nav>
+</header>
+<div class="sandbox">Demo mode · pet profiles are synthetic · payments are simulated, no card is ever charged</div>
+
+<main>
+  <section id="board" class="tab on">
+    <div class="hero">
+      <div>
+        <h1>Some pets are adopted in a week. Others wait months.</h1>
+        <p>Our model reads each listing and estimates who is likely to still be waiting after 100 days. Your sponsorship pays for their food and vet care while they wait.</p>
+      </div>
+      <div class="stats" id="stats"></div>
+    </div>
+    <div class="toolbar">
+      <div class="seg" id="fType"><button data-v="0" class="on">All</button><button data-v="1">Dogs</button><button data-v="2">Cats</button></div>
+      <label>Sort by <select id="sort"><option value="risk">Highest need first</option><option value="gap">Largest funding gap</option><option value="close">Closest to goal</option></select></label>
+    </div>
+    <div class="grid" id="grid"></div>
+  </section>
+
+  <section id="list" class="tab">
+    <div class="two">
+      <form id="petForm" autocomplete="off">
+        <h2>List a pet</h2>
+        <p class="muted">Fill in the profile as you would on PetFinder.my. The estimate updates as you type and runs entirely in your browser.</p>
+        <div class="row">
+          <label>Name<input name="name" maxlength="40" placeholder="e.g. Milo"></label>
+          <label>Species<select name="type"><option value="1">Dog</option><option value="2">Cat</option></select></label>
+        </div>
+        <div class="row">
+          <label>Age (months)<input name="age" type="number" min="0" max="255" value="6" required></label>
+          <label>Gender<select name="gender"><option value="1">Male</option><option value="2">Female</option><option value="3">Mixed group</option></select></label>
+          <label>How many animals<input name="quantity" type="number" min="1" max="20" value="1" required></label>
+        </div>
+        <div class="row">
+          <label>Breed<select name="breed1"></select></label>
+          <label>Second breed<select name="breed2"></select></label>
+        </div>
+        <div class="row">
+          <label>Main colour<select name="color1"></select></label>
+          <label>Second colour<select name="color2"></select></label>
+          <label>Third colour<select name="color3"></select></label>
+        </div>
+        <div class="row">
+          <label>Size when grown<select name="size"><option value="1">Small</option><option value="2" selected>Medium</option><option value="3">Large</option><option value="4">Extra large</option></select></label>
+          <label>Fur<select name="fur"><option value="1">Short</option><option value="2">Medium</option><option value="3">Long</option></select></label>
+          <label>Health<select name="health"><option value="1">Healthy</option><option value="2">Minor injury</option><option value="3">Serious injury</option></select></label>
+        </div>
+        <div class="row">
+          <label>Vaccinated<select name="vaccinated"><option value="1">Yes</option><option value="2" selected>No</option><option value="3">Not sure</option></select></label>
+          <label>Dewormed<select name="dewormed"><option value="1">Yes</option><option value="2" selected>No</option><option value="3">Not sure</option></select></label>
+          <label>Sterilised<select name="sterilized"><option value="1">Yes</option><option value="2" selected>No</option><option value="3">Not sure</option></select></label>
+        </div>
+        <div class="row">
+          <label>State<select name="state"></select></label>
+          <label>Adoption fee (RM)<input name="fee" type="number" min="0" max="3000" value="0" required></label>
+        </div>
+        <div class="row">
+          <label>Photos<input name="photos" type="number" min="0" max="30" value="1" required></label>
+          <label>Videos<input name="videos" type="number" min="0" max="8" value="0" required></label>
+          <label>Pets you have listed so far<input name="rescuerListings" type="number" min="1" max="500" value="1" required></label>
+        </div>
+        <label>Description<textarea name="description" rows="5" maxlength="6000" placeholder="Personality, history, what kind of home would suit them…"></textarea></label>
+        <input class="hp" name="website" tabindex="-1" aria-hidden="true">
+        <button class="primary" type="submit">Publish to the sponsor board</button>
+        <p class="muted" id="formMsg"></p>
+      </form>
+      <aside id="estimate" class="panel"></aside>
+    </div>
+  </section>
+
+  <section id="numbers" class="tab">
+    <div class="two">
+      <div class="panel">
+        <h2>Where the money goes</h2>
+        <ol class="flow">
+          <li><b>A rescuer lists a pet.</b> The model estimates the chance of a 100+ day wait and the days of care needed.</li>
+          <li><b>The app sets a care goal</b> from those days, a daily food cost and any missing vet work.</li>
+          <li><b>Sponsors give once or monthly.</b> Pets with the highest predicted wait are shown first.</li>
+          <li><b>Funds are paid to the rescuer or shelter</b> against receipts, less the payment gateway fee and a small platform share for PetFinder.my.</li>
+          <li><b>When the pet is adopted,</b> any unspent balance rolls to the next highest-need pet from the same rescuer.</li>
+        </ol>
+        <h3>Safeguards</h3>
+        <ul class="plain">
+          <li>Payouts are released against vet or food receipts, not on listing.</li>
+          <li>A new rescuer's first payout is held until one listing is verified.</li>
+          <li>Goal size is set by the model and cost table, so a listing cannot ask for an arbitrary amount.</li>
+          <li>Pledges are rate-limited per device, with a hidden honeypot field and a minimum time on the checkout form. In this demo these run in the browser; in production the same checks sit on the payment webhook.</li>
+        </ul>
+      </div>
+      <div class="panel">
+        <h2>Unit economics calculator</h2>
+        <p class="muted">Every input is an assumption you can change. Hosting is a static site with the model running in the visitor's browser, so there is no per-request inference cost.</p>
+        <div class="calc">
+          <label>Active users / month <input id="cUsers" type="number" value="1000" min="1"></label>
+          <label>Share who sponsor (%) <input id="cConv" type="number" value="3" min="0" max="100" step="0.5"></label>
+          <label>Average gift (RM) <input id="cGift" type="number" value="25" min="1"></label>
+          <label>Payment gateway fee (%) <input id="cGate" type="number" value="3" min="0" max="100" step="0.1"></label>
+          <label>Platform share (%) <input id="cPlat" type="number" value="5" min="0" max="100" step="0.5"></label>
+          <label>Hosting / month (RM) <input id="cHost" type="number" value="0" min="0"></label>
+        </div>
+        <div id="calcOut"></div>
+        <h3>Model check</h3>
+        <div id="modelCard" class="muted"></div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<dialog id="pay">
+  <form method="dialog" id="payForm">
+    <button class="x" value="cancel" aria-label="Close">×</button>
+    <div id="payBody"></div>
+  </form>
+</dialog>
+
+<footer>Built for the PetFinder.my AI Fur Good hackathon. Not affiliated with the live PetFinder.my site; no live listing data is used.</footer>
+<script src="scorer.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
