@@ -64,6 +64,7 @@ function enrich(pet) {
   const band = s.percentile >= 80 ? "high" : s.percentile >= 50 ? "mid" : "low";
   return { ...pet, s, plan, raised, band };
 }
+const SPEED = ["Same day", "Within a week", "8–30 days", "31–90 days", "100+ days"];
 const bandLabel = { high: "High need", mid: "Medium need", low: "Lower need" };
 const ageText = m => m < 12 ? `${m} mo` : `${Math.floor(m / 12)} yr${m >= 24 ? "s" : ""}${m % 12 ? " " + m % 12 + " mo" : ""}`;
 const breedName = id => (MODEL.breeds.find(b => b.id === id) || {}).name || "Unknown breed";
@@ -76,9 +77,10 @@ function renderBoard() {
   const list = PETS.filter(p => !filterType || p.type === filterType).sort((a, b) =>
     sort === "gap" ? (b.plan.goal - b.raised) - (a.plan.goal - a.raised) :
     sort === "close" ? (b.raised / b.plan.goal) - (a.raised / a.plan.goal) : b.s.risk - a.s.risk);
-  $("#grid").innerHTML = list.map(p => {
+  $("#grid").innerHTML = list.map((p, i) => {
     const full = p.raised >= p.plan.goal;
-    return `<article class="card">
+    return `<article class="card" style="animation-delay:${Math.min(i, 12) * 45}ms"><div class="inner">
+     <div class="face front">
       <div class="head"><div class="ava" style="background:${SWATCH[p.color1]}55">${p.type === 1 ? "🐶" : "🐱"}</div>
         <div><h3>${esc(p.name || "No name yet")}</h3><div class="sub">${p.type === 1 ? "Dog" : "Cat"} · ${ageText(p.age)} · ${esc(breedName(p.breed1))} · ${esc(stateName(p.state))}</div></div></div>
       <div><span class="badge ${p.band}">${bandLabel[p.band]}</span>${p.id.startsWith("user") ? '<span class="badge new">Your listing</span>' : ""}</div>
@@ -86,12 +88,60 @@ function renderBoard() {
       <div class="desc">${esc(p.description)}</div>
       <div><div class="bar"><i style="width:${100 * p.raised / p.plan.goal}%"></i></div>
         <div class="fund"><span>${rm(p.raised)} raised</span><span>goal ${rm(p.plan.goal)}</span></div></div>
-      <button class="primary" data-sponsor="${esc(p.id)}" ${full ? "disabled" : ""}>${full ? "Fully funded" : "Sponsor " + esc(p.name || "this pet")}</button>
-    </article>`;
+      <div class="actions"><button class="primary" data-sponsor="${esc(p.id)}" ${full ? "disabled" : ""}>${full ? "Fully funded" : "Sponsor " + esc(p.name || "this pet")}</button>
+        <button class="ghost" data-flip title="See how the estimate breaks down">Why?</button></div>
+     </div>
+     <div class="face back">
+      <div class="backHead"><h3>Why ${esc(p.name || "this pet")}?</h3><button class="ghost" data-flip>← Back</button></div>
+      <div class="dist">${p.s.probs.map((v, k) => `<span>${SPEED[k]}</span><div class="bar ${k === 4 ? "last" : ""}"><i style="width:${v * 100}%"></i></div><span>${Math.round(v * 100)}%</span>`).join("")}</div>
+      <table>${p.plan.items.map(([k, v]) => `<tr><td>${k}</td><td>${rm(v)}</td></tr>`).join("")}<tr class="total"><td>Care goal</td><td>${rm(p.plan.goal)}</td></tr></table>
+      <p class="muted">Higher predicted wait than ${p.s.percentile}% of past listings.</p>
+     </div>
+    </div></article>`;
   }).join("") || '<p class="muted">No pets match this filter.</p>';
   const goal = PETS.reduce((a, p) => a + p.plan.goal, 0), raised = PETS.reduce((a, p) => a + p.raised, 0);
-  $("#stats").innerHTML = `<div class="stat"><b>${PETS.filter(p => p.band === "high").length}</b><span>high-need pets</span></div>
-    <div class="stat"><b>${rm(raised)}</b><span>raised so far</span></div><div class="stat"><b>${rm(goal - raised)}</b><span>still needed</span></div>`;
+  const vals = [PETS.filter(p => p.band === "high").length, raised, goal - raised], cap = ["high-need pets", "raised so far", "still needed"];
+  if (!$("#stats").children.length) $("#stats").innerHTML = cap.map(c => `<div class="stat"><b>0</b><span>${c}</span></div>`).join("");
+  [...$("#stats").querySelectorAll("b")].forEach((el, k) => countTo(el, vals[k], k ? rm : String));
+}
+const MOTION = !matchMedia("(prefers-reduced-motion: reduce)").matches;
+function countTo(el, to, fmt) {
+  const from = +el.dataset.v || 0, t0 = performance.now(); el.dataset.v = to;
+  if (!MOTION || from === to) { el.textContent = fmt(to); return; }
+  const step = t => { const k = Math.min(1, (t - t0) / 700), e = 1 - Math.pow(1 - k, 3); el.textContent = fmt(Math.round(from + (to - from) * e)); if (k < 1) requestAnimationFrame(step); };
+  requestAnimationFrame(step);
+}
+// pointer-driven tilt: cards lean toward the cursor, the hero tiles follow it
+function initTilt() {
+  if (!MOTION || !matchMedia("(hover: hover)").matches) return;
+  const grid = $("#grid"); let cur = null;
+  const reset = c => { c.style.setProperty("--rx", "0deg"); c.style.setProperty("--ry", "0deg"); c.classList.remove("tilt"); };
+  grid.addEventListener("pointermove", e => {
+    const c = e.target.closest(".card");
+    if (cur && cur !== c) reset(cur);
+    cur = c; if (!c) return;
+    const r = c.getBoundingClientRect(), x = (e.clientX - r.left) / r.width, y = (e.clientY - r.top) / r.height;
+    c.classList.add("tilt");
+    c.style.setProperty("--ry", ((x - 0.5) * 14).toFixed(2) + "deg"); c.style.setProperty("--rx", ((0.5 - y) * 12).toFixed(2) + "deg");
+    c.style.setProperty("--mx", (x * 100).toFixed(1) + "%"); c.style.setProperty("--my", (y * 100).toFixed(1) + "%");
+  });
+  grid.addEventListener("pointerleave", () => { if (cur) reset(cur); cur = null; });
+  const hero = document.querySelector(".hero"), scene = $("#scene");
+  hero.addEventListener("pointermove", e => {
+    const r = hero.getBoundingClientRect();
+    scene.style.setProperty("--sy", (-16 + ((e.clientX - r.left) / r.width - 0.5) * 22).toFixed(2) + "deg");
+    scene.style.setProperty("--sx", (8 + (0.5 - (e.clientY - r.top) / r.height) * 16).toFixed(2) + "deg");
+  });
+  hero.addEventListener("pointerleave", () => { scene.style.removeProperty("--sx"); scene.style.removeProperty("--sy"); });
+}
+function burst(host) {
+  if (!MOTION) return;
+  for (let i = 0; i < 16; i++) {
+    const s = document.createElement("span"); s.className = "heart"; s.textContent = ["💛", "🧡", "🐾", "✨"][i % 4];
+    s.style.setProperty("--dx", (Math.random() * 300 - 150).toFixed(0) + "px"); s.style.setProperty("--dy", (-120 - Math.random() * 180).toFixed(0) + "px");
+    s.style.setProperty("--rot", (Math.random() * 360 - 180).toFixed(0) + "deg"); s.style.animationDelay = (i * 25) + "ms";
+    host.appendChild(s); s.addEventListener("animationend", () => s.remove());
+  }
 }
 
 // ---------- simulated checkout
@@ -135,6 +185,7 @@ function openPay(id) {
         <p>Your simulated ${monthly ? "monthly " : ""}pledge of <b>${rm(paid)}</b> for ${esc(p.name || "this pet")} is recorded.</p>
         <p class="muted">Receipt LS-${now.toString(36).toUpperCase()} · sandbox, no charge made</p>
         <button class="primary" value="cancel">Back to the board</button></div>`;
+      burst(body);
     }
   };
   body.oninput = e => { if (e.target.id === "custom") { amount = clamp(Math.floor(+e.target.value), 0, 1e9); const b = $("#payGo"); if (b) b.textContent = `Confirm ${rm(amount)}${monthly ? " / month" : ""}`; } };
@@ -168,11 +219,11 @@ function whatIf(pet, base) {
 }
 function renderEstimate() {
   const pet = readForm(), p = enrich({ ...pet, id: "preview" });
-  const labels = ["Same day", "Within a week", "8–30 days", "31–90 days", "100+ days"];
+  const labels = SPEED;
   const tips = whatIf(pet, p.s.risk);
   $("#estimate").innerHTML = `<h2>Estimate for ${esc(pet.name || "this pet")}</h2>
-    <div class="big">${Math.round(p.s.risk * 100)}%</div>
-    <div>chance of still waiting after 100 days <span class="badge ${p.band}">${bandLabel[p.band]}</span></div>
+    <div class="gaugeRow"><div class="gauge ${p.band}" style="--p:${(p.s.risk * 100).toFixed(1)}"><div class="big">${Math.round(p.s.risk * 100)}%</div></div>
+    <div>chance of still waiting after 100 days<br><span class="badge ${p.band}">${bandLabel[p.band]}</span></div></div>
     <p class="muted">Higher than ${p.s.percentile}% of the ${MODEL.cv.n.toLocaleString()} past listings the model was tested on. Average across those listings: ${Math.round(MODEL.base_rate * 100)}%.</p>
     <div class="dist">${p.s.probs.map((v, i) => `<span>${labels[i]}</span><div class="bar ${i === 4 ? "last" : ""}"><i style="width:${v * 100}%"></i></div><span>${Math.round(v * 100)}%</span>`).join("")}</div>
     <h3>Suggested care goal</h3>
@@ -231,6 +282,10 @@ fetch("model.json").then(r => { if (!r.ok) throw new Error(r.status); return r.j
   $("#tabs").onclick = e => e.target.dataset.tab && showTab(e.target.dataset.tab);
   $("#fType").onclick = e => { if (!e.target.dataset.v) return; filterType = +e.target.dataset.v; [...e.currentTarget.children].forEach(b => b.classList.toggle("on", b === e.target)); renderBoard(); };
   $("#sort").onchange = renderBoard;
-  $("#grid").onclick = e => e.target.dataset.sponsor && openPay(e.target.dataset.sponsor);
+  $("#grid").onclick = e => {
+    if (e.target.dataset.sponsor) openPay(e.target.dataset.sponsor);
+    else if ("flip" in e.target.dataset) e.target.closest(".card").classList.toggle("flip");
+  };
+  initTilt();
   document.querySelector(".calc").oninput = renderCalc;
 }).catch(e => { $("#grid").innerHTML = `<p class="muted">Could not load the model (${esc(e.message)}). Please reload.</p>`; });

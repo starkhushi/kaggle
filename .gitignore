@@ -6,3 +6,5 @@ eda.py
 kernel/kernel-metadata.json
 .vercel
 __pycache__/
+
+.vercel
