@@ -8,3 +8,6 @@ kernel/kernel-metadata.json
 __pycache__/
 
 .vercel
+nb_out/
+notebook/build_nb.py
+notebook/kernel-metadata.json
