@@ -13,10 +13,11 @@
   <nav id="tabs">
     <button data-tab="board" class="on">Sponsor a pet</button>
     <button data-tab="list">List a pet</button>
+    <button data-tab="mine">My pets</button>
     <button data-tab="numbers">How it works</button>
   </nav>
 </header>
-<div class="sandbox">Demo mode · pet profiles are synthetic · payments are simulated, no card is ever charged</div>
+<div class="sandbox" id="mode">Demo mode · pet profiles are synthetic · payments are simulated, no card is ever charged</div>
 
 <main>
   <section id="board" class="tab on">
@@ -88,6 +89,14 @@
     </div>
   </section>
 
+  <section id="mine" class="tab">
+    <div class="panel">
+      <h2>My pets</h2>
+      <p class="muted">Sponsorship money is paid out against receipts for food and vet care while a pet is with you. Upload a receipt and staff will check it.</p>
+      <div id="mineBody"></div>
+    </div>
+  </section>
+
   <section id="numbers" class="tab">
     <div class="two">
       <div class="panel">
@@ -96,7 +105,7 @@
           <li><b>A rescuer lists a pet.</b> The model estimates the chance of a 100+ day wait and the days of care needed.</li>
           <li><b>The app sets a care goal</b> from those days, a daily food cost and any missing vet work.</li>
           <li><b>Sponsors give once or monthly.</b> Pets with the highest predicted wait are shown first.</li>
-          <li><b>Funds are paid to the rescuer or shelter</b> against receipts, less the payment gateway fee and a small platform share for PetFinder.my.</li>
+          <li><b>Funds are paid to the rescuer or shelter</b> against receipts uploaded in “My pets”, less the payment gateway fee and a small platform share for PetFinder.my.</li>
           <li><b>When the pet is adopted,</b> any unspent balance rolls to the next highest-need pet from the same rescuer.</li>
         </ol>
         <h3>Safeguards</h3>
@@ -104,7 +113,9 @@
           <li>Payouts are released against vet or food receipts, not on listing.</li>
           <li>A new rescuer's first payout is held until one listing is verified.</li>
           <li>Goal size is set by the model and cost table, so a listing cannot ask for an arbitrary amount.</li>
-          <li>Pledges are rate-limited per device, with a hidden honeypot field and a minimum time on the checkout form. In this demo these run in the browser; in production the same checks sit on the payment webhook.</li>
+          <li>Pledges are rate-limited per device on the server, with a hidden honeypot field and a minimum time on the checkout form.</li>
+          <li>A pledge is recorded only after the server verifies the payment gateway's signed confirmation, and only once per payment.</li>
+          <li>A new listing is visible only to its owner until staff have reviewed it.</li>
         </ul>
       </div>
       <div class="panel">
@@ -133,7 +144,8 @@
   </form>
 </dialog>
 
-<footer>Built for the PetFinder.my AI Fur Good hackathon. Not affiliated with the live PetFinder.my site; no live listing data is used.</footer>
+<footer><a href="staff.html">Staff review</a> · Built for the PetFinder.my AI Fur Good hackathon. Not affiliated with the live PetFinder.my site; no live listing data is used.</footer>
+<script src="shared.js"></script>
 <script src="scorer.js"></script>
 <script src="app.js"></script>
 </body>

@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>LongStay — staff review</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand"><span class="logo">🐾</span><div><strong>LongStay staff</strong><small>Review listings and receipts</small></div></div>
+  <nav><a href="./">Back to the app</a></nav>
+</header>
+<div class="staff">
+  <div class="panel" id="gate">
+    <h2>Staff key</h2>
+    <p class="muted">This page is for PetFinder.my staff. Enter the staff key to see the review queues.</p>
+    <form class="keyrow" id="keyForm"><input id="key" type="password" autocomplete="off" placeholder="Staff key" required><button class="primary">Open</button></form>
+    <p class="err" id="gateErr"></p>
+  </div>
+  <div id="queues" hidden>
+    <div class="panel"><h2>Money so far</h2><div class="ledger" id="totals"></div></div>
+    <div class="panel"><h2>Listings waiting for review</h2><p class="muted">A listing is visible only to its owner until it is approved. Approving a rescuer's first listing also releases any payouts held for them.</p><div id="listings"></div></div>
+    <div class="panel"><h2>Receipts waiting for review</h2><p class="muted">An approved receipt is paid up to the pet's unclaimed balance. If the rescuer is not verified yet, the payout is held.</p><div id="receipts"></div></div>
+    <p class="err" id="queueErr"></p>
+  </div>
+</div>
+<script src="shared.js"></script>
+<script src="staff.js"></script>
+</body>
+</html>

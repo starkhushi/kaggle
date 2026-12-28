@@ -1,66 +1,41 @@
 "use strict";
-// Care-cost assumptions in RM. They are the only hand-set numbers in the goal and are shown to the user.
-const COST = {
-  dogDaily: { 1: 5, 2: 7, 3: 9, 4: 11 }, catDaily: 4,
-  vaccinate: 60, deworm: 25, sterilize: { 1: 220, 2: 150 },
-  platformShare: 0.05, gatewayFee: 0.03,
-};
-const LIMIT = { pledges: 5, windowMs: 10 * 60 * 1000, minDwellMs: 2000, maxAmount: 2000, listings: 5 };
+const { COST, LIMIT, rm, clamp, carePlan, demoPets } = LS;
 const COLORS = ["", "Black", "Brown", "Golden", "Yellow", "Cream", "Gray", "White"];
 const SWATCH = ["#ddd", "#3a3836", "#8a5a3c", "#d9a441", "#e8cf6a", "#f0e2c4", "#9aa0a6", "#f4f1ea"];
 const KEY = "longstay_v1";
 const $ = s => document.querySelector(s);
-const rm = v => "RM" + Math.round(v).toLocaleString("en-MY");
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, Number.isFinite(v) ? v : lo));
 
 let MODEL, PETS = [], filterType = 0;
+let SHARED = false;      // true when the backend answers; otherwise the app runs from this browser's storage only
 const store = (() => {
-  let s = { pets: [], pledges: [] };
+  let s = { pets: [], pledges: [], token: null };
   try { s = Object.assign(s, JSON.parse(localStorage.getItem(KEY) || "{}")); } catch (e) { /* private mode */ }
   return { get: () => s, save: () => { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch (e) { /* ignore */ } } };
 })();
 
-// ---------- synthetic demo profiles (seeded, so every visitor sees the same board)
-function rng(seed) { return () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
-function demoPets() {
-  const r = rng(20261223), pick = a => a[Math.floor(r() * a.length)];
-  const names = ["Milo", "Luna", "Oyen", "Comel", "Biscuit", "Tompok", "Coco", "Shadow", "Mochi", "Lucky", "Putih", "Ginger", "Bobby", "Kopi", "Nala", "Teddy", "Snowy", "Hitam", "Daisy", "Max", "Kiki", "Bruno", "Manja", "Pepper", "Belang", "Rocky", "Susu", "Tiger", "Bella", "Jojo"];
-  const dogBreeds = [307, 307, 307, 307, 141, 205, 179, 109], catBreeds = [266, 266, 266, 265, 264, 299, 292, 285];
-  const states = [41326, 41326, 41326, 41401, 41401, 41327, 41336, 41330];
-  const traits = ["very gentle with children", "playful and full of energy", "a little shy at first but warms up quickly", "calm and loves to nap near people", "good with other animals", "toilet trained", "found near a food court and fostered since", "rescued from a construction site", "loves cuddles and belly rubs", "alert and makes a good companion"];
-  const ages = [1, 2, 2, 3, 3, 4, 6, 8, 12, 18, 24, 36, 48, 72, 96];
-  return names.map((name, i) => {
-    const type = r() < 0.54 ? 1 : 2, age = pick(ages), yn = () => (r() < 0.45 ? 1 : r() < 0.8 ? 2 : 3);
-    const n = 1 + Math.floor(r() * 4), bits = [];
-    for (let k = 0; k < n; k++) bits.push(pick(traits));
-    const description = r() < 0.12 ? "For adoption." : `${name} is ${[...new Set(bits)].join(", ")}. Looking for a loving home${r() < 0.5 ? " that can keep them indoors" : ""}. Please contact for viewing.`;
-    return {
-      id: "demo" + i, name, type, age, gender: r() < 0.5 ? 1 : 2, quantity: 1,
-      breed1: pick(type === 1 ? dogBreeds : catBreeds), breed2: 0,
-      color1: 1 + Math.floor(r() * 7), color2: r() < 0.5 ? 7 : 0, color3: 0,
-      size: type === 2 ? pick([1, 2]) : pick([1, 2, 2, 3]), fur: pick([1, 1, 2, 3]), health: r() < 0.93 ? 1 : 2,
-      vaccinated: age < 3 ? 2 : yn(), dewormed: yn(), sterilized: age < 6 ? 2 : yn(),
-      state: pick(states), fee: r() < 0.84 ? 0 : pick([50, 100, 150]),
-      photos: pick([0, 1, 1, 2, 3, 3, 4, 5, 7]), videos: 0, rescuerListings: pick([1, 1, 1, 2, 3, 5, 12, 40]), description, raisedFrac: r() * 0.75,
-    };
-  });
+// ---------- backend
+async function api(method, path, body) {
+  const headers = { "content-type": "application/json" }, token = store.get().token;
+  if (token) headers["x-rescuer-token"] = token;
+  const r = await fetch("/api/" + path, { method, headers, body: body ? JSON.stringify(body) : undefined });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw Object.assign(new Error(j.error || "Something went wrong. Please try again."), { status: r.status, code: j.code });
+  return j;
+}
+async function refresh() {
+  if (SHARED) {
+    try { PETS = (await api("GET", "board")).pets.map(enrich); } catch (e) { /* keep the last board on a failed refresh */ }
+  } else PETS = [...store.get().pets, ...demoPets()].map(enrich);
+  renderBoard();
 }
 
 // ---------- scoring + goal
-function carePlan(pet, s) {
-  const daily = (pet.type === 1 ? COST.dogDaily[pet.size] || 7 : COST.catDaily) * pet.quantity;
-  const days = Math.max(7, Math.round(s.days));
-  const items = [[`Food and litter, about ${days} days × ${rm(daily)}`, days * daily]];
-  if (pet.vaccinated !== 1) items.push(["Vaccination", COST.vaccinate * pet.quantity]);
-  if (pet.dewormed !== 1) items.push(["Deworming", COST.deworm * pet.quantity]);
-  if (pet.sterilized !== 1 && pet.age >= 6) items.push(["Sterilisation", COST.sterilize[pet.type] * pet.quantity]);
-  return { daily, days, items, goal: Math.round(items.reduce((a, b) => a + b[1], 0) / 5) * 5 };
-}
 function enrich(pet) {
   const s = AFG.score(MODEL, pet), plan = carePlan(pet, s);
   const pledged = store.get().pledges.filter(p => p.petId === pet.id).reduce((a, p) => a + p.amount, 0);
-  const raised = Math.min(plan.goal, Math.round((pet.raisedFrac || 0) * plan.goal) + pledged);
+  const raised = SHARED && typeof pet.raised === "number" ? Math.min(plan.goal, pet.raised)
+    : Math.min(plan.goal, Math.round((pet.raisedFrac || 0) * plan.goal) + pledged);
   const band = s.percentile >= 80 ? "high" : s.percentile >= 50 ? "mid" : "low";
   return { ...pet, s, plan, raised, band };
 }
@@ -71,7 +46,6 @@ const breedName = id => (MODEL.breeds.find(b => b.id === id) || {}).name || "Unk
 const stateName = id => (MODEL.states.find(b => b.id === id) || {}).name || "";
 
 // ---------- board
-function loadPets() { PETS = [...store.get().pets, ...demoPets()].map(enrich); }
 function renderBoard() {
   const sort = $("#sort").value;
   const list = PETS.filter(p => !filterType || p.type === filterType).sort((a, b) =>
@@ -83,7 +57,7 @@ function renderBoard() {
      <div class="face front">
       <div class="head"><div class="ava" style="background:${SWATCH[p.color1]}55">${p.type === 1 ? "🐶" : "🐱"}</div>
         <div><h3>${esc(p.name || "No name yet")}</h3><div class="sub">${p.type === 1 ? "Dog" : "Cat"} · ${ageText(p.age)} · ${esc(breedName(p.breed1))} · ${esc(stateName(p.state))}</div></div></div>
-      <div><span class="badge ${p.band}">${bandLabel[p.band]}</span>${p.id.startsWith("user") ? '<span class="badge new">Your listing</span>' : ""}</div>
+      <div><span class="badge ${p.band}">${bandLabel[p.band]}</span>${p.mine || p.id.startsWith("user") ? `<span class="badge new">${p.status === "pending" ? "Yours · pending review" : "Your listing"}</span>` : ""}</div>
       <div class="risk"><b>${Math.round(p.s.risk * 100)}%</b> chance of waiting 100+ days</div>
       <div class="desc">${esc(p.description)}</div>
       <div><div class="bar"><i style="width:${100 * p.raised / p.plan.goal}%"></i></div>
@@ -144,12 +118,14 @@ function burst(host) {
   }
 }
 
-// ---------- simulated checkout
+// ---------- checkout (sandbox gateway on the server, or this browser only when offline)
 function openPay(id) {
   const p = PETS.find(x => x.id === id); if (!p) return;
   const opened = Date.now(), gap = p.plan.goal - p.raised;
-  let amount = Math.min(25, gap), monthly = false;
+  let amount = Math.min(25, gap), monthly = false, busy = false, intent = null;
+  const card = { number: "4242 4242 4242 4242", exp: "12/34", cvc: "123" };
   const body = $("#payBody");
+  const session = SHARED ? api("POST", "checkout", { petId: p.id }).then(i => { intent = i; }).catch(e => { const el = $("#payErr"); if (el) el.textContent = e.message; }) : null;
   const draw = () => {
     const fee = amount * COST.gatewayFee, plat = amount * COST.platformShare, net = amount - fee - plat;
     body.innerHTML = `<h2>Sponsor ${esc(p.name || "this pet")}</h2>
@@ -160,35 +136,56 @@ function openPay(id) {
       <table><tr><td>Covers about</td><td>${Math.max(1, Math.floor(net / p.plan.daily))} days of food</td></tr>
         <tr><td>To the rescuer</td><td>${rm(net)}</td></tr><tr><td>PetFinder.my platform share (5%)</td><td>RM${plat.toFixed(2)}</td></tr>
         <tr><td>Payment gateway (3%)</td><td>RM${fee.toFixed(2)}</td></tr><tr class="total"><td>You pay${monthly ? " each month" : ""}</td><td>${rm(amount)}</td></tr></table>
-      <div class="cardbox">Sandbox checkout · test card 4242 4242 4242 4242 · nothing is charged</div>
+      <div class="cardbox"><div class="cardrow"><label>Card number<input id="ccNum" inputmode="numeric" autocomplete="off" maxlength="23" value="${esc(card.number)}"></label>
+        <label>Expiry<input id="ccExp" autocomplete="off" maxlength="7" placeholder="MM/YY" value="${esc(card.exp)}"></label>
+        <label>CVC<input id="ccCvc" inputmode="numeric" autocomplete="off" maxlength="4" value="${esc(card.cvc)}"></label></div>
+        Sandbox gateway · only test cards work (4242… succeeds, 4000 0000 0000 0002 is declined) · nothing is charged</div>
       <input class="hp" id="hp" tabindex="-1" aria-hidden="true">
       <div class="err" id="payErr"></div>
       <button class="primary" type="button" id="payGo" style="width:100%">Confirm ${rm(amount)}${monthly ? " / month" : ""}</button>`;
   };
+  const done = (paid, receiptNo, toRescuer) => {
+    body.onclick = null;
+    body.innerHTML = `<div class="ok"><div class="tick">💛</div><h2>Thank you</h2>
+      <p>Your ${monthly ? "monthly " : ""}pledge of <b>${rm(paid)}</b> for ${esc(p.name || "this pet")} is recorded.${toRescuer ? ` ${rm(toRescuer)} goes to the rescuer.` : ""}</p>
+      <p class="muted">Receipt ${esc(receiptNo)} · sandbox, no charge made</p>
+      <button class="primary" value="cancel">Back to the board</button></div>`;
+    burst(body);
+  };
+  const localCheck = now => $("#hp").value ? "Could not process this pledge." :
+    now - opened < LIMIT.minDwellMs ? "Please take a moment to review before confirming." :
+    store.get().pledges.filter(x => now - x.ts < LIMIT.windowMs).length >= LIMIT.pledges ? "Too many pledges from this device. Please try again in a few minutes." :
+    !(amount >= 1 && amount <= LIMIT.maxAmount) ? `Enter an amount between RM1 and RM${LIMIT.maxAmount}.` :
+    card.number.replace(/\D/g, "") !== "4242424242424242" ? "This is a sandbox. Use the test card 4242 4242 4242 4242." : "";
   draw();
-  body.onclick = e => {
+  body.onclick = async e => {
     const t = e.target;
     if (t.dataset.a) { amount = +t.dataset.a; draw(); }
     else if (t.dataset.m) { monthly = t.dataset.m === "1"; draw(); }
-    else if (t.id === "payGo") {
-      const now = Date.now(), recent = store.get().pledges.filter(x => now - x.ts < LIMIT.windowMs);
-      const err = $("#hp").value ? "Could not process this pledge." :
-        now - opened < LIMIT.minDwellMs ? "Please take a moment to review before confirming." :
-        recent.length >= LIMIT.pledges ? "Too many pledges from this device. Please try again in a few minutes." :
-        !(amount >= 1 && amount <= LIMIT.maxAmount) ? `Enter an amount between RM1 and RM${LIMIT.maxAmount}.` : "";
-      if (err) { $("#payErr").textContent = err; return; }
-      const paid = Math.min(amount, gap);
-      store.get().pledges.push({ petId: p.id, amount: paid, monthly, ts: now }); store.save();
-      loadPets(); renderBoard();
-      body.onclick = null;
-      body.innerHTML = `<div class="ok"><div class="tick">💛</div><h2>Thank you</h2>
-        <p>Your simulated ${monthly ? "monthly " : ""}pledge of <b>${rm(paid)}</b> for ${esc(p.name || "this pet")} is recorded.</p>
-        <p class="muted">Receipt LS-${now.toString(36).toUpperCase()} · sandbox, no charge made</p>
-        <button class="primary" value="cancel">Back to the board</button></div>`;
-      burst(body);
+    else if (t.id === "payGo" && !busy) {
+      const now = Date.now(), err = $("#payErr");
+      if (!SHARED) {
+        const msg = localCheck(now);
+        if (msg) { err.textContent = msg; return; }
+        const paid = Math.min(amount, gap);
+        store.get().pledges.push({ petId: p.id, amount: paid, monthly, ts: now }); store.save();
+        await refresh(); done(paid, "LS-" + now.toString(36).toUpperCase());
+        return;
+      }
+      busy = true; t.disabled = true; err.textContent = "";
+      try {
+        await session;
+        if (!intent) throw new Error("Checkout could not be started. Please close this and try again.");
+        const r = await api("POST", "checkout/confirm", { ...intent, amount, monthly, card, hp: $("#hp").value });
+        await refresh(); done(r.amount, r.receiptNo, r.toRescuer);
+      } catch (x) { busy = false; const b = $("#payGo"); if (b) b.disabled = false; const el = $("#payErr"); if (el) el.textContent = x.message; }
     }
   };
-  body.oninput = e => { if (e.target.id === "custom") { amount = clamp(Math.floor(+e.target.value), 0, 1e9); const b = $("#payGo"); if (b) b.textContent = `Confirm ${rm(amount)}${monthly ? " / month" : ""}`; } };
+  body.oninput = e => {
+    const t = e.target;
+    if (t.id === "custom") { amount = clamp(Math.floor(+t.value), 0, 1e9); const b = $("#payGo"); if (b) b.textContent = `Confirm ${rm(amount)}${monthly ? " / month" : ""}`; }
+    else if (t.id === "ccNum") card.number = t.value; else if (t.id === "ccExp") card.exp = t.value; else if (t.id === "ccCvc") card.cvc = t.value;
+  };
   body.onchange = e => { if (e.target.id === "custom" && amount > 0) draw(); };
   $("#pay").showModal();
 }
@@ -245,13 +242,89 @@ function initForm() {
   f.color1.innerHTML = col; f.color2.innerHTML = f.color3.innerHTML = '<option value="0">None</option>' + col;
   fillSelects(); renderEstimate();
   f.addEventListener("input", e => { if (e.target.name === "type") fillSelects(); renderEstimate(); });
-  f.addEventListener("submit", e => {
+  f.addEventListener("submit", async e => {
     e.preventDefault();
-    const msg = $("#formMsg"), mine = store.get().pets;
+    const msg = $("#formMsg"), mine = store.get().pets, btn = f.querySelector("button[type=submit]");
+    if (SHARED) {
+      btn.disabled = true; msg.textContent = "";
+      try {
+        const r = await api("POST", "pets", { ...readForm(), website: f.website.value });
+        if (r.token) { store.get().token = r.token; store.save(); }
+        await refresh(); renderMine(); showTab("board"); window.scrollTo(0, 0);
+      } catch (x) { msg.textContent = x.message; }
+      btn.disabled = false; return;
+    }
     if (f.website.value) { msg.textContent = "Could not publish this listing."; return; }
     if (mine.length >= LIMIT.listings) { msg.textContent = `Demo limit reached (${LIMIT.listings} listings per device).`; return; }
     mine.unshift({ ...readForm(), id: "user" + Date.now(), raisedFrac: 0 }); store.save();
-    loadPets(); renderBoard(); msg.textContent = ""; showTab("board"); window.scrollTo(0, 0);
+    refresh(); msg.textContent = ""; showTab("board"); window.scrollTo(0, 0);
+  });
+}
+
+// ---------- rescuer dashboard: receipts, payouts, adoption
+const STATUS = { pending: "Pending review", live: "Live", adopted: "Adopted", rejected: "Not approved" };
+const CATS = { food: "Food and litter", vet: "Vet", supplies: "Supplies", transport: "Transport" };
+function shrinkImage(file) {      // receipts are photographed on phones; send a small JPEG, not the original
+  return new Promise((resolve, reject) => {
+    const img = new Image(), url = URL.createObjectURL(file);
+    img.onload = () => {
+      let q = 0.7, side = 1000, out = "";
+      for (let i = 0; i < 5; i++) {
+        const k = Math.min(1, side / Math.max(img.width, img.height)), c = document.createElement("canvas");
+        c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+        c.getContext("2d").drawImage(img, 0, 0, c.width, c.height); out = c.toDataURL("image/jpeg", q);
+        if (out.length < 260000) break;
+        side *= 0.75; q -= 0.08;
+      }
+      URL.revokeObjectURL(url); out.length < 260000 ? resolve(out) : reject(new Error("That photo is too large. Try a smaller one."));
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error("That file is not an image.")); };
+    img.src = url;
+  });
+}
+async function renderMine(note) {
+  const host = $("#mineBody");
+  if (!SHARED) { host.innerHTML = '<p class="muted">Receipts and payouts need the shared backend, which is not reachable right now. Listings you add are kept in this browser.</p>'; return; }
+  let m;
+  try { m = await api("GET", "manage"); } catch (e) { host.innerHTML = `<p class="err">${esc(e.message)}</p>`; return; }
+  if (!m.known || !m.pets.length) { host.innerHTML = '<p class="muted">You have not listed a pet yet. Use “List a pet”, then come back here to claim care costs.</p>'; return; }
+  host.innerHTML = `${note ? `<p class="notice">${esc(note)}</p>` : ""}
+    <p class="muted">${m.verified ? "Your account is verified, so approved receipts are paid straight away." : "Your first listing is still being reviewed. Approved receipts are held until then."}
+    ${m.carry ? ` ${rm(m.carry)} left from an adopted pet will move to your next listing.` : ""}</p>
+    ${m.pets.map(p => `<div class="mypet" data-pet="${esc(p.id)}">
+      <div class="myhead"><h3>${p.type === 1 ? "🐶" : "🐱"} ${esc(p.name || "No name yet")}</h3><span class="chip ${p.status}">${STATUS[p.status]}</span></div>
+      <div class="ledger"><div><b>${rm(p.raised)}</b><span>raised of ${rm(p.goal)}</span></div><div><b>${rm(p.received)}</b><span>received after fees</span></div>
+        <div><b>${rm(p.paid)}</b><span>paid out</span></div><div><b>${rm(p.held)}</b><span>held</span></div><div><b>${rm(p.available)}</b><span>can still be claimed</span></div></div>
+      ${p.receipts.length ? `<table>${p.receipts.map(r => `<tr><td>${CATS[r.category]}${r.note ? " · " + esc(r.note) : ""}</td><td>${rm(r.amount)}</td>
+        <td>${r.status === "pending" ? "Waiting for review" : r.status === "rejected" ? "Not approved" : r.payoutStatus === "held" ? `${rm(r.payout)} held` : `${rm(r.payout)} paid`}</td></tr>`).join("")}</table>` : ""}
+      ${p.status === "pending" || p.status === "live" ? `<form class="receipt"><label>Amount (RM)<input name="amount" type="number" min="1" max="5000" step="0.01" required></label>
+        <label>For<select name="category">${Object.entries(CATS).map(([k, v]) => `<option value="${k}">${v}</option>`).join("")}</select></label>
+        <label>Note<input name="note" maxlength="200" placeholder="e.g. vaccination at the clinic"></label>
+        <label>Receipt photo<input name="photo" type="file" accept="image/*"></label>
+        <button class="primary" type="submit">Submit receipt</button><button class="ghost" type="button" data-adopt>Mark as adopted</button></form>` : ""}
+      <p class="err"></p></div>`).join("")}`;
+}
+function initMine() {
+  const host = $("#mineBody");
+  host.addEventListener("submit", async e => {
+    e.preventDefault();
+    const f = e.target, box = f.closest(".mypet"), err = box.querySelector(".err"), btn = f.querySelector("button[type=submit]");
+    btn.disabled = true; err.textContent = "";
+    try {
+      const file = f.photo.files[0];
+      await api("POST", "receipts", { petId: box.dataset.pet, amount: +f.amount.value, category: f.category.value, note: f.note.value, image: file ? await shrinkImage(file) : undefined });
+      await renderMine("Receipt submitted. It will be paid once staff have checked it.");
+    } catch (x) { err.textContent = x.message; btn.disabled = false; }
+  });
+  host.addEventListener("click", async e => {
+    if (!("adopt" in e.target.dataset)) return;
+    const box = e.target.closest(".mypet"), err = box.querySelector(".err");
+    if (!confirm("Mark this pet as adopted? It will stop taking sponsorships, and any unclaimed money moves to your next pet.")) return;
+    try {
+      const r = await api("POST", "adopted", { petId: box.dataset.pet });
+      await refresh();
+      await renderMine(r.moved ? (r.to ? `${rm(r.moved)} that was not claimed has moved to ${r.to.name || "your other pet"}.` : `${rm(r.moved)} that was not claimed will move to your next listing.`) : "Marked as adopted.");
+    } catch (x) { err.textContent = x.message; }
   });
 }
 
@@ -277,9 +350,13 @@ function showTab(id) {
   document.querySelectorAll("#tabs button").forEach(b => b.classList.toggle("on", b.dataset.tab === id));
 }
 
-fetch("model.json").then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }).then(m => {
-  MODEL = m; loadPets(); renderBoard(); initForm(); renderCalc(); renderModelCard();
-  $("#tabs").onclick = e => e.target.dataset.tab && showTab(e.target.dataset.tab);
+fetch("model.json").then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }).then(async m => {
+  MODEL = m;
+  try { PETS = (await api("GET", "board")).pets; SHARED = true; } catch (e) { SHARED = false; }
+  $("#mode").textContent = SHARED ? "Demo mode · pet profiles are synthetic · payments go through a sandbox gateway, no card is ever charged"
+    : "Demo mode · pet profiles are synthetic · payments are simulated · offline: totals are kept in this browser only";
+  await refresh(); initForm(); renderCalc(); renderModelCard(); initMine();
+  $("#tabs").onclick = e => { if (!e.target.dataset.tab) return; showTab(e.target.dataset.tab); if (e.target.dataset.tab === "mine") renderMine(); };
   $("#fType").onclick = e => { if (!e.target.dataset.v) return; filterType = +e.target.dataset.v; [...e.currentTarget.children].forEach(b => b.classList.toggle("on", b === e.target)); renderBoard(); };
   $("#sort").onchange = renderBoard;
   $("#grid").onclick = e => {

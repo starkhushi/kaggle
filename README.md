@@ -13,7 +13,17 @@ Some shelter pets are adopted within a week, others are still waiting after thre
 3. The app builds a care goal from those days, a daily food cost, and any vet work still missing.
 4. Sponsors give once or monthly through a simulated checkout. The breakdown shows what reaches the rescuer, the payment gateway fee, and a 5% platform share for PetFinder.my.
 
-There is no backend. The model is a 390 KB JSON file of trees that `app/scorer.js` evaluates on the visitor's device, so hosting is a free static site and inference costs nothing per user.
+The model is a 390 KB JSON file of trees that `app/scorer.js` evaluates on the visitor's device, so inference costs nothing per user.
+
+A small backend (one serverless function and a Postgres database) keeps what has to be shared and trusted:
+
+- **Shared totals.** Every visitor sees the same amount raised for each pet.
+- **Sandbox payments.** The server charges a sandbox gateway, verifies the gateway's signed confirmation, and records each payment once. Only published test card numbers are accepted, so no real card can be entered.
+- **Receipts and payouts.** A rescuer uploads a receipt in "My pets". Staff approve it on the staff page, and the payout is capped at the pet's unclaimed balance. Payouts to a rescuer whose first listing has not been reviewed are held.
+- **Rollover.** When a pet is marked adopted, unclaimed money moves to the same rescuer's neediest open pet, or waits for their next listing.
+- **Abuse checks on the server.** Rate limits per device, a honeypot field, a minimum time on the checkout form, and listings that stay private to their owner until reviewed. The server re-scores every listing, so a client cannot set its own goal.
+
+If the backend is not configured or unreachable, the app falls back to a browser-only mode with simulated pledges.
 
 ## Model
 
@@ -40,19 +50,29 @@ The care costs and the defaults in the unit-economics calculator are my assumpti
 ## Run it
 
 ```
-cd app
-python -m http.server 8000
+npm install
+npm run dev
 ```
 
-Then open http://localhost:8000. To check the browser scorer against LightGBM, export `test_vectors.json` from the training script and run `node test_scorer.js model.json test_vectors.json`.
+Then open http://127.0.0.1:8000. This serves the site and the API with an in-memory Postgres, so nothing needs to be set up. The staff page is at `/staff.html` and the local staff key is `dev-staff-key`.
+
+`npm test` runs the API tests: signed payments, idempotency, rate limits, receipts, held payouts and rollover.
+
+To deploy, set `DATABASE_URL` (any Postgres) and `ADMIN_KEY` (the staff key). `GATEWAY_SECRET` and `IP_SALT` are optional overrides. Tables are created on first use.
+
+To check the browser scorer against LightGBM, run the notebook to export `test_vectors.json`, then `node app/test_scorer.js app/model.json test_vectors.json`.
 
 ## Layout
 
-- `app/` – the static site (`index.html`, `app.js`, `scorer.js`, `styles.css`, `model.json`)
+- `app/` – the site: `index.html`, `app.js`, `staff.html`, `scorer.js` (the model in the browser), `shared.js` (cost and fee rules used by browser and server), `model.json`
+- `api/index.js` – the API entry point
+- `server/` – `core.js` (pledges, receipts, payouts, rollover, staff review), `gateway.js` (sandbox gateway and signature check), `db.js`
+- `test/api.test.js` – API tests
+- `notebook/longstay.ipynb` – the modelling notebook
 - `kernel/afg_model.py` – training, validation, error analysis and the JSON export; runs as a Kaggle script with the competition data attached
 
 ## Data and limits
 
-The pet profiles on the demo board are synthetic. No competition data is stored in this repository and nothing is fetched from the live PetFinder.my site. Payments are simulated; no card is charged. The bot checks in the demo (honeypot field, minimum time on the checkout form, per-device pledge limit) run in the browser and would need to be enforced on the payment webhook in production.
+The pet profiles on the demo board are synthetic. No competition data is stored in this repository and nothing is fetched from the live PetFinder.my site. Payments go through a sandbox gateway that is part of this repository; no card is charged and no real payment provider is connected. Payouts are ledger entries, not bank transfers. Rescuers are identified by a token kept in their browser, not by an account, and staff access is a single shared key. Those three would be replaced by a real gateway, bank payouts and PetFinder.my's own login in production.
 
 MIT licensed.

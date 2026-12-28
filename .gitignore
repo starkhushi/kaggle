@@ -11,3 +11,5 @@ __pycache__/
 nb_out/
 notebook/build_nb.py
 notebook/kernel-metadata.json
+media/
+node_modules/
