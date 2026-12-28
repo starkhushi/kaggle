@@ -6,6 +6,8 @@ Some shelter pets are adopted within a week, others are still waiting after thre
 
 **Live demo:** https://longstay-pet-sponsor.vercel.app
 
+**Demo video (under 3 minutes):** https://www.youtube.com/watch?v=oaVRbVZkVCQ
+
 ## How it works
 
 1. A rescuer fills in the usual listing fields (species, age, breed, health, photos, description).

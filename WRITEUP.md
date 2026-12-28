@@ -1,6 +1,7 @@
 # LongStay: sponsor the pets who wait longest
 
 **Live app:** https://longstay-pet-sponsor.vercel.app
+**Video:** https://www.youtube.com/watch?v=oaVRbVZkVCQ
 **Notebook:** https://www.kaggle.com/code/starkhushi/longstay-which-shelter-pets-wait-longest
 **Code:** https://github.com/starkhushi/kaggle
 
