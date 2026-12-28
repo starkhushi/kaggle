@@ -13,3 +13,4 @@ notebook/build_nb.py
 notebook/kernel-metadata.json
 media/
 node_modules/
+.staff-key.txt

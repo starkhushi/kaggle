@@ -356,7 +356,7 @@ fetch("model.json").then(r => { if (!r.ok) throw new Error(r.status); return r.j
   $("#mode").textContent = SHARED ? "Demo mode · pet profiles are synthetic · payments go through a sandbox gateway, no card is ever charged"
     : "Demo mode · pet profiles are synthetic · payments are simulated · offline: totals are kept in this browser only";
   await refresh(); initForm(); renderCalc(); renderModelCard(); initMine();
-  $("#tabs").onclick = e => { if (!e.target.dataset.tab) return; showTab(e.target.dataset.tab); if (e.target.dataset.tab === "mine") renderMine(); };
+  $("#tabs").onclick = e => { if (!e.target.dataset.tab) return; showTab(e.target.dataset.tab); if (e.target.dataset.tab === "mine") { $("#mineBody").innerHTML = '<p class="muted">Loading…</p>'; renderMine(); } };
   $("#fType").onclick = e => { if (!e.target.dataset.v) return; filterType = +e.target.dataset.v; [...e.currentTarget.children].forEach(b => b.classList.toggle("on", b === e.target)); renderBoard(); };
   $("#sort").onchange = renderBoard;
   $("#grid").onclick = e => {
